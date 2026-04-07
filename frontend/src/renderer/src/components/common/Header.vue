@@ -46,7 +46,7 @@ function openIdeasWorkbench() {
 <template>
   <header class="app-header">
     <div class="logo-container" @click="handleLogoClick" :class="{ clickable: isLogoClickable }">
-      <span class="logo-text">Novel Forge</span>
+      <span class="logo-text">写书姬</span>
     </div>
     <div class="actions-container">
       <el-button type="primary" title="灵感工作台" @click="openIdeasWorkbench">

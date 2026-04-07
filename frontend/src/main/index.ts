@@ -1,10 +1,11 @@
-import { app, shell, BrowserWindow, session, ipcMain } from 'electron'
+import { app, shell, BrowserWindow, session, ipcMain, nativeImage } from 'electron'
 import { join } from 'path'
 import { electronApp, optimizer, is } from '@electron-toolkit/utils'
 import icon from '../../resources/icon.png?asset'
 import keytar from 'keytar'
 
 const KEYTAR_SERVICE_NAME = 'NovelForge-LLM'
+const APP_DISPLAY_NAME = '写书姬'
 
 const studioWindows = new Map<string, BrowserWindow>()
 
@@ -15,7 +16,7 @@ function createWindow(): void {
     height: 670,
     show: false,
     autoHideMenuBar: true,
-    title: 'Novel Forge', // 设置窗口标题
+    title: APP_DISPLAY_NAME,
     icon: icon, // 为所有平台设置图标
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
@@ -63,7 +64,7 @@ function openIdeasHome() {
     width: 1100,
     height: 760,
     show: true,
-    title: 'Novel Forge - 灵感工作台',
+    title: `${APP_DISPLAY_NAME} - 灵感工作台`,
     autoHideMenuBar: true,
     icon: icon,
     webPreferences: { preload: join(__dirname, '../preload/index.js'), sandbox: false }
@@ -84,6 +85,10 @@ function openIdeasHome() {
 app.whenReady().then(() => {
   // Set app user model id for windows
   electronApp.setAppUserModelId('com.novelforge.app')
+  app.setName(APP_DISPLAY_NAME)
+  if (process.platform === 'darwin' && app.dock) {
+    app.dock.setIcon(nativeImage.createFromPath(icon))
+  }
 
   // Default open or close DevTools by F12 in development
   // and ignore CommandOrControl + R in production.

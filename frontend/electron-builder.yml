@@ -1,9 +1,9 @@
 appId: com.novelforge.app
-productName: NovelForge
-copyright: © 2025 NovelForge
+productName: 写书姬
+copyright: © 2025 写书姬
 directories:
   buildResources: build
-icon: build/icon.ico
+icon: build/icon.png
 files:
   - '!**/.vscode/*'
   - '!src/*'
@@ -22,7 +22,7 @@ extraFiles:
     to: backend/.env
 
 win:
-  executableName: NovelForge
+  executableName: xieshuji
   publisherName: NovelForge Team
   signAndEditExecutable: true
   target:
@@ -30,11 +30,12 @@ win:
   icon: build/icon.ico
 extraMetadata:
   CompanyName: NovelForge Team
-  FileDescription: NovelForge
-  ProductName: NovelForge
-  OriginalFilename: NovelForge.exe
+  FileDescription: 写书姬
+  ProductName: 写书姬
+  OriginalFilename: xieshuji.exe
 # 移除 NSIS 安装器相关配置（仅保留便携版）
 mac:
+  icon: build/icon.icns
   entitlementsInherit: build/entitlements.mac.plist
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
@@ -43,8 +44,9 @@ mac:
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
   notarize: false
 dmg:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: 写书姬-${version}.${ext}
 linux:
+  icon: build/icon.png
   target:
     - AppImage
     - snap
@@ -52,7 +54,7 @@ linux:
   maintainer: electronjs.org
   category: Utility
 appImage:
-  artifactName: ${name}-${version}.${ext}
+  artifactName: 写书姬-${version}.${ext}
 npmRebuild: false
 publish:
   provider: generic

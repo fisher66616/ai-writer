@@ -1,8 +1,9 @@
 {
   "name": "frontend",
+  "productName": "写书姬",
   "version": "0.9.4",
   "buildVersion": "0.9.4",
-  "description": "Novel Forege",
+  "description": "写书姬",
   "main": "./out/main/index.js",
   "author": "NovelForge Team",
   "homepage": "https://electron-vite.org",
