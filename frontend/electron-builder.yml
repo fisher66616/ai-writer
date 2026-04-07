@@ -16,7 +16,7 @@ asarUnpack:
   - backend/**
 # 将后端放到与可执行文件同级
 extraFiles:
-  - from: ../backend/dist
+  - from: ../backend/dist/NovelForgeBackend
     to: backend
   - from: ../backend/.env.example
     to: backend/.env
@@ -36,12 +36,13 @@ extraMetadata:
 # 移除 NSIS 安装器相关配置（仅保留便携版）
 mac:
   icon: build/icon.icns
-  entitlementsInherit: build/entitlements.mac.plist
+  identity: null
   extendInfo:
     - NSCameraUsageDescription: Application requests access to the device's camera.
     - NSMicrophoneUsageDescription: Application requests access to the device's microphone.
     - NSDocumentsFolderUsageDescription: Application requests access to the user's Documents folder.
     - NSDownloadsFolderUsageDescription: Application requests access to the user's Downloads folder.
+  gatekeeperAssess: false
   notarize: false
 dmg:
   artifactName: 写书姬-${version}.${ext}
