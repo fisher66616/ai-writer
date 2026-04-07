@@ -1,5 +1,6 @@
 fastapi
 uvicorn
+httpx
 json_repair
 sqlmodel
 alembic

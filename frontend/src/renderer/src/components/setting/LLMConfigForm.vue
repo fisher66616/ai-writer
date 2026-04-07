@@ -14,6 +14,26 @@
       </el-select>
     </el-form-item>
 
+    <el-form-item v-if="form.provider === 'openai_compatible'" label="xAI / Grok">
+      <div class="xai-quick-guide">
+        <div class="xai-quick-title">请选择 OpenAI兼容，不要选 OpenAI</div>
+        <div class="xai-quick-desc">
+          xAI 走 OpenAI 兼容接口。你可以先点下面的模板按钮，再填你自己的 API Key。
+        </div>
+        <div class="xai-template-actions">
+          <el-button size="small" type="primary" plain @click="applyXaiTemplate('writing')">
+            Grok 正文模板
+          </el-button>
+          <el-button size="small" type="primary" plain @click="applyXaiTemplate('reasoning')">
+            Grok 规划/审稿模板
+          </el-button>
+        </div>
+        <div class="xai-quick-note">
+          Base URL 会自动填成 <code>https://api.x.ai/v1</code>。如果获取模型列表失败，直接手填模型名也可以。
+        </div>
+      </div>
+    </el-form-item>
+
     <el-form-item label="显示名称" prop="display_name">
       <el-input v-model="form.display_name" placeholder="可选，留空时自动设置为模型名称" />
     </el-form-item>
@@ -23,7 +43,7 @@
         v-model="form.api_base"
         :disabled="!isOpenAIProvider"
         :input-props="{ autocomplete: 'off', name: 'api_base_no_fill' }"
-        placeholder="例如: https://api.openai.com/v1 或 https://api.siliconflow.cn/v1"
+        placeholder="例如: https://api.x.ai/v1 或 https://api.openai.com/v1"
       />
     </el-form-item>
 
@@ -142,6 +162,11 @@ import { getLLMModels, testLLMConnection } from '@renderer/api/setting'
 
 type LLMConfig = components['schemas']['LLMConfigRead']
 type LLMApiProtocol = 'chat_completions' | 'responses'
+type XaiTemplateKind = 'writing' | 'reasoning'
+
+const XAI_API_BASE = 'https://api.x.ai/v1'
+const XAI_WRITING_MODEL = 'grok-4.20-non-reasoning'
+const XAI_REASONING_MODEL = 'grok-4.20-reasoning'
 
 const props = defineProps<{
   initialData?: LLMConfig | null
@@ -249,6 +274,19 @@ function buildTransportPayload() {
   }
 }
 
+function applyXaiTemplate(kind: XaiTemplateKind) {
+  form.display_name = kind === 'writing' ? 'Grok 正文模型' : 'Grok 规划/审稿模型'
+  form.api_base = XAI_API_BASE
+  form.model_name = kind === 'writing' ? XAI_WRITING_MODEL : XAI_REASONING_MODEL
+  form.api_protocol = 'chat_completions'
+  form.api_key = ''
+  form.custom_request_path = ''
+  form.models_path = ''
+  form.user_agent = ''
+  showAdvancedTransport.value = false
+  showRareTransportFields.value = false
+}
+
 async function handleSubmit() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) {
@@ -312,6 +350,43 @@ async function handleTest() {
 </script>
 
 <style scoped>
+.xai-quick-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+  padding: 12px;
+  border: 1px solid var(--el-border-color-lighter);
+  border-radius: 10px;
+  background: var(--el-fill-color-extra-light);
+}
+
+.xai-quick-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.xai-quick-desc,
+.xai-quick-note {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--el-text-color-secondary);
+}
+
+.xai-template-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.xai-quick-note code {
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--el-fill-color);
+  color: var(--el-text-color-primary);
+}
+
 .transport-settings {
   display: flex;
   flex-direction: column;

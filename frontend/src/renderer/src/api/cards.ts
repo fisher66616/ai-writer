@@ -17,6 +17,7 @@ export const updateCardType = (id: number, data: CardTypeUpdate): Promise<CardTy
 export const deleteCardType = (id: number): Promise<void> => request.delete(`/card-types/${id}`)
 
 // --- Card API ---
+export const getCard = (id: number): Promise<CardRead> => request.get(`/cards/${id}`, undefined, '/api', { showLoading: false })
 export const getCardsForProject = (projectId: number): Promise<CardRead[]> => request.get(`/projects/${projectId}/cards`)
 export const searchCards = (projectId: number, query: string): Promise<CardRead[]> => request.get(`/projects/${projectId}/cards/search`, { q: query })
 export const createCard = (projectId: number, data: CardCreate): Promise<CardRead> => request.post(`/projects/${projectId}/cards`, data)

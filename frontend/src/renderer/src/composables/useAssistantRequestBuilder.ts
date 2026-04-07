@@ -2,6 +2,7 @@ import type { Ref } from 'vue'
 
 import type { AssistantPanelMessage } from '@renderer/types/assistantPanel'
 import type { AssistantRef } from '@renderer/api/ai'
+import { buildTagsKnowledgeAssistantContext, loadTagsKnowledge } from '@renderer/services/tagsKnowledge'
 
 interface AssistantContextLite {
   active_card: {
@@ -32,6 +33,7 @@ interface UseAssistantRequestBuilderOptions {
   assistantStore: AssistantStoreLite
   resolvedContext: Ref<string>
   effectiveSchema: Ref<any>
+  currentCardContent: Ref<any>
   preferences: AssistantPreferenceRefs
 }
 
@@ -107,7 +109,7 @@ export function useAssistantRequestBuilder(options: UseAssistantRequestBuilderOp
       .join('\n\n')
   }
 
-  function buildAssistantChatRequest() {
+  async function buildAssistantChatRequest() {
     const parts: string[] = []
     const projectStructure = options.assistantStore.projectStructure
 
@@ -154,6 +156,19 @@ export function useAssistantRequestBuilder(options: UseAssistantRequestBuilderOp
       }
 
       parts.push('')
+    }
+
+    if (context.active_card?.card_type === '作品标签') {
+      try {
+        const knowledge = await loadTagsKnowledge()
+        const tagsContext = buildTagsKnowledgeAssistantContext(knowledge, options.currentCardContent.value || {})
+        if (tagsContext.trim()) {
+          parts.push(tagsContext)
+          parts.push('')
+        }
+      } catch {
+        // ignore knowledge loading errors for assistant context
+      }
     }
 
     if (options.assistantStore.injectedRefs.length) {

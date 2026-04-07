@@ -21,6 +21,7 @@ backend/alembic/versions/*.py
 *.md
 !README.md
 !README.MD
+!README_MAC_ZH.md
 !CLA.md
 !贡献指南.md
 !后续规划.md
@@ -30,6 +31,9 @@ backend/alembic/versions/*.py
 
 primitive_models/
 docs/
+!docs/
+!docs/xai_grok_setup_zh.md
+!docs/minimal_writing_flow_zh.md
 .pytest_cache/
 
 .windsurf/
@@ -62,7 +66,12 @@ backend/migrate_db.py
 backend/dist
 backend/build
 *.spec
+!backend/NovelForgeBackend.spec
 *.sh
+!scripts/
+!scripts/setup_mac.sh
+!scripts/run_mac.sh
+!scripts/package_mac.sh
 *.mako
 
 # Node modules

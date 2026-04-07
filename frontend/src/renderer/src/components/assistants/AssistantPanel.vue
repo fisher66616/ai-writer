@@ -252,6 +252,7 @@ const { messageListRef, scrollToBottom } = useMessageListScroll()
 // ---- 多卡片数据引用（跨项目，使用 Pinia） ----
 const assistantStore = useAssistantStore()
 const projectStore = useProjectStore()
+const cardStore = useCardStore()
 const editorStore = useEditorStore()
 
 // 思考过程折叠状态：key 为 bucket 标识（例如 plain-0-0 / pre-0-0 / g-0-1-0），值为是否展开
@@ -385,6 +386,7 @@ const { buildConversationText, buildAssistantChatRequest } = useAssistantRequest
   assistantStore,
   resolvedContext: computed(() => props.resolvedContext || ''),
   effectiveSchema: computed(() => props.effectiveSchema),
+  currentCardContent: computed(() => props.currentCardContent || null),
   preferences: {
     contextSummaryEnabled: assistantPrefs.contextSummaryEnabled,
     contextSummaryThreshold: assistantPrefs.contextSummaryThreshold,
@@ -414,7 +416,7 @@ async function startStreaming(targetIdx: number) {
     }
   }
 
-  const chatRequest = buildAssistantChatRequest()
+  const chatRequest = await buildAssistantChatRequest()
   const promptName = (props.promptName && props.promptName.trim()) ? props.promptName : '灵感对话'
 
   streamCtl = generateContinuationStreaming({
@@ -433,7 +435,7 @@ async function startStreaming(targetIdx: number) {
       isReasoningBucketOpen,
       scrollToBottom,
       schedule: callback => nextTick(callback),
-      onToolsExecuted: tools => handleToolsExecuted(targetIdx, tools),
+      onToolsExecuted: tools => { void handleToolsExecuted(targetIdx, tools) },
     })
   }, () => {
     isStreaming.value = false
@@ -644,43 +646,61 @@ onMounted(async () => {
 })
 
 // ✅ 处理工具执行结果：将工具结果追加到指定的助手消息上
-function handleToolsExecuted(targetIdx: number, tools: Array<{tool_name: string, result: any}>) {
+async function handleToolsExecuted(targetIdx: number, tools: Array<{tool_name: string, result: any}>) {
   console.log('🔧 工具已执行:', targetIdx, tools)
 
   const msg = messages.value[targetIdx]
   if (!msg || msg.role !== 'assistant') return
-  
-  // 刷新左侧卡片树（如果有卡片被创建或修改）
-  const needsRefresh = tools.some(t => {
-    const toolName = t.tool_name
-    const result = t.result
-    
-    // 这些工具调用后需要刷新卡片列表
-    const refreshTools = ['create_card', 'modify_card_field', 'batch_create_cards', 'replace_field_text', 'replace_card_text_by_lines']
-    
-    if (refreshTools.includes(toolName)) {
+
+  const refreshTools = new Set([
+    'create_card',
+    'modify_card_field',
+    'batch_create_cards',
+    'replace_field_text',
+    'replace_card_text_by_lines',
+    'update_card',
+  ])
+
+  const affectedCardIds = new Set<number>()
+  const needsRefresh = tools.some(({ tool_name: toolName, result }) => {
+    const numericCardId = Number(result?.card_id)
+    if (Number.isFinite(numericCardId)) {
+      affectedCardIds.add(numericCardId)
+    }
+
+    if (refreshTools.has(toolName)) {
       console.log(`🔄 检测到 ${toolName} 调用，准备刷新卡片列表`)
       return true
     }
-    
-    // 或者有 card_id 字段的结果
-    if (result?.card_id) {
-      console.log(`🔄 检测到 card_id: ${result.card_id}，准备刷新卡片列表`)
+
+    if (Number.isFinite(numericCardId)) {
+      console.log(`🔄 检测到 card_id: ${numericCardId}，准备刷新卡片列表`)
       return true
     }
-    
+
     return false
   })
-  
+
   if (needsRefresh && projectStore.currentProject?.id) {
-    const cardStore = useCardStore()
+    const activeCardIdBeforeRefresh = cardStore.activeCardId
     console.log('🔄 开始刷新卡片列表...')
-    // 刷新整个卡片列表
-    cardStore.fetchCards(projectStore.currentProject.id).then(() => {
+
+    try {
+      await cardStore.fetchCards(projectStore.currentProject.id)
       console.log('✅ 卡片列表刷新完成')
-    }).catch((err) => {
-      console.error('❌ 卡片列表刷新失败:', err)
-    })
+
+      const activeCardIdAfterRefresh = cardStore.activeCardId
+      if (
+        activeCardIdAfterRefresh !== null &&
+        activeCardIdAfterRefresh === activeCardIdBeforeRefresh &&
+        affectedCardIds.has(activeCardIdAfterRefresh)
+      ) {
+        await cardStore.refreshCard(activeCardIdAfterRefresh)
+        console.log(`✅ 当前打开卡片已刷新: ${activeCardIdAfterRefresh}`)
+      }
+    } catch (err) {
+      console.error('❌ 卡片刷新失败:', err)
+    }
   }
   
   // 显示通知

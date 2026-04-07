@@ -1,6 +1,11 @@
 # 依赖和构建产物
 node_modules
 build/
+!build/
+build/*
+!build/icon.png
+!build/icon.icns
+!build/icon.ico
 dist/
 dist-web/
 out/
