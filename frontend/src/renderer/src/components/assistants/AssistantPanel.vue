@@ -386,6 +386,7 @@ const { buildConversationText, buildAssistantChatRequest } = useAssistantRequest
   assistantStore,
   resolvedContext: computed(() => props.resolvedContext || ''),
   effectiveSchema: computed(() => props.effectiveSchema),
+  currentCardContent: computed(() => props.currentCardContent || null),
   preferences: {
     contextSummaryEnabled: assistantPrefs.contextSummaryEnabled,
     contextSummaryThreshold: assistantPrefs.contextSummaryThreshold,

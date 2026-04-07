@@ -83,19 +83,36 @@
                 </el-select>
               </div>
             </div>
-            <div v-if="fallbackInfo.storyTags.length" class="unmatched-block unmatched-block--stacked">
-              <span class="unmatched-label">未匹配类别标签</span>
-              <div class="unmatched-tags">
-                <el-tag
-                  v-for="tag in fallbackInfo.storyTags"
-                  :key="`${tag.name}-${tag.weight}`"
-                  type="warning"
-                  effect="plain"
+          </div>
+
+          <div class="category-block">
+            <div class="category-header">
+              <h3>自定义类别标签</h3>
+            </div>
+            <div class="custom-tag-input-row">
+              <el-input
+                v-model="customStoryTagInput"
+                placeholder="输入当前卡片专用的类别标签"
+                @keyup.enter="addCustomStoryTag"
+              />
+              <el-button type="primary" plain @click="addCustomStoryTag">添加</el-button>
+            </div>
+            <div v-if="customStoryTags.length" class="custom-story-tags-list">
+              <div v-for="tag in customStoryTags" :key="tag.normalizedName" class="custom-story-tag-item">
+                <el-tag effect="plain" type="info" class="custom-story-tag-name">{{ tag.name }}</el-tag>
+                <el-select
+                  :model-value="tag.weight"
+                  @change="(weight) => updateCustomStoryTagWeight(tag.normalizedName, weight as WeightLevel)"
+                  size="small"
+                  class="weight-input"
+                  placeholder="权重"
                 >
-                  {{ tag.name }}<span v-if="tag.weight">（{{ tag.weight }}）</span>
-                </el-tag>
+                  <el-option v-for="w in WEIGHT_LEVELS" :key="w" :label="w" :value="w" />
+                </el-select>
+                <el-button type="danger" text @click="removeCustomStoryTag(tag.normalizedName)">删除</el-button>
               </div>
             </div>
+            <div v-else class="custom-story-tags-empty">当前卡片还没有自定义类别标签</div>
           </div>
 
           <div class="category-block">
@@ -129,6 +146,7 @@ import {
   ElRadio,
   ElRadioGroup,
   ElCascader,
+  ElInput,
   ElScrollbar,
   ElSelect,
   ElOption,
@@ -139,9 +157,12 @@ import {
   collectTagsFallbackInfo,
   createEmptyTagsKnowledge,
   loadTagsKnowledge,
+  normalizeStoryTagDisplayName,
   normalizeTagsContent,
   resolveStoryTagName,
   resolveThemePath,
+  sanitizeStoryTagName,
+  splitStoryTags,
   stripTagAnnotation as stripAnnotation,
   type ParsedTagsKnowledge,
 } from '@renderer/services/tagsKnowledge'
@@ -175,6 +196,7 @@ const categoryOptions = ref<string[]>([])
 const relationshipOptions = ref<string[]>([])
 const audienceOptions = ref<string[]>([])
 const personOptions = ref<string[]>([])
+const customStoryTagInput = ref('')
 
 function resetLocalData(content?: Partial<Tags>) {
   const normalized = normalizeTagsContent((content || {}) as Tags, tagsKnowledge.value || createEmptyTagsKnowledge())
@@ -233,33 +255,86 @@ function handleThemeChange(value: any) {
 }
 
 // 类别标签逻辑
+const storyTagBuckets = computed(() => splitStoryTags(localData as Tags, tagsKnowledge.value || createEmptyTagsKnowledge()))
+const formalStoryTags = computed(() => storyTagBuckets.value.formalStoryTags)
+const customStoryTags = computed(() => storyTagBuckets.value.customStoryTags)
+
 function isStoryTagSelected(tagName: string) {
-  return localData.story_tags.some(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
+  return formalStoryTags.value.some((tag) => tag.formalName === tagName)
 }
 
 function getStoryTagWeight(tagName: string): WeightLevel {
-  const tag = localData.story_tags.find(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
-  return (tag ? (tag[1] as WeightLevel) : DEFAULT_WEIGHT)
+  return formalStoryTags.value.find((tag) => tag.formalName === tagName)?.weight || DEFAULT_WEIGHT
 }
 
 function handleStoryTagChange(checked: any, tagName: string) {
-  const index = localData.story_tags.findIndex(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
+  const knowledge = tagsKnowledge.value || createEmptyTagsKnowledge()
+  const index = localData.story_tags.findIndex(([name]) => resolveStoryTagName(name, knowledge).matched === tagName)
   if (checked as boolean) {
     if (index === -1) {
       localData.story_tags.push([tagName, DEFAULT_WEIGHT as any])
     }
   } else {
-    if (index !== -1) {
-      localData.story_tags.splice(index, 1)
-    }
+    localData.story_tags = localData.story_tags.filter(([name]) => resolveStoryTagName(name, knowledge).matched !== tagName) as any
   }
 }
 
 function updateStoryTagWeight(tagName: string, weight: WeightLevel | undefined) {
-  const tag = localData.story_tags.find(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
-  if (tag && typeof weight === 'string') {
-    tag[1] = weight
+  if (typeof weight !== 'string') return
+  const knowledge = tagsKnowledge.value || createEmptyTagsKnowledge()
+  localData.story_tags = localData.story_tags.map((entry) => {
+    if (!Array.isArray(entry)) return entry
+    const [name] = entry
+    if (resolveStoryTagName(name, knowledge).matched === tagName) {
+      return [tagName, weight] as [string, WeightLevel]
+    }
+    return entry
+  }) as any
+}
+
+function addCustomStoryTag() {
+  const knowledge = tagsKnowledge.value || createEmptyTagsKnowledge()
+  const rawName = sanitizeStoryTagName(customStoryTagInput.value)
+  const normalizedName = normalizeStoryTagDisplayName(rawName)
+  if (!rawName || !normalizedName) return
+
+  const resolved = resolveStoryTagName(rawName, knowledge)
+  if (resolved.matched || knowledge.categoryNormalizedDisplaySet.has(normalizedName)) {
+    ElMessage.warning('该标签已存在于正式类别标签中，请直接在上方正式标签区选择')
+    return
   }
+
+  if (customStoryTags.value.some((tag) => tag.normalizedName === normalizedName)) {
+    ElMessage.warning('该自定义类别标签已存在')
+    return
+  }
+
+  localData.story_tags.push([rawName, DEFAULT_WEIGHT as any])
+  customStoryTagInput.value = ''
+}
+
+function updateCustomStoryTagWeight(normalizedName: string, weight: WeightLevel | undefined) {
+  if (typeof weight !== 'string') return
+  const knowledge = tagsKnowledge.value || createEmptyTagsKnowledge()
+  localData.story_tags = localData.story_tags.map((entry) => {
+    if (!Array.isArray(entry)) return entry
+    const [name] = entry
+    const resolved = resolveStoryTagName(name, knowledge)
+    if (!resolved.matched && normalizeStoryTagDisplayName(name) === normalizedName) {
+      return [sanitizeStoryTagName(name), weight] as [string, WeightLevel]
+    }
+    return entry
+  }) as any
+}
+
+function removeCustomStoryTag(normalizedName: string) {
+  const knowledge = tagsKnowledge.value || createEmptyTagsKnowledge()
+  localData.story_tags = localData.story_tags.filter((entry) => {
+    if (!Array.isArray(entry)) return false
+    const [name] = entry
+    const resolved = resolveStoryTagName(name, knowledge)
+    return Boolean(resolved.matched || normalizeStoryTagDisplayName(name) !== normalizedName)
+  }) as any
 }
 
 // 随机化
@@ -281,10 +356,12 @@ function randomizeTheme() {
 function randomizeStoryTags() {
   const count = Math.floor(Math.random() * 3) + 3 // 3 到 5 个
   const shuffled = [...categoryOptions.value].sort(() => 0.5 - Math.random())
-  localData.story_tags = shuffled.slice(0, count).map(tag => {
+  const nextFormalTags = shuffled.slice(0, count).map(tag => {
     const weight = WEIGHT_LEVELS[Math.floor(Math.random() * WEIGHT_LEVELS.length)]
     return [tag, weight as any]
   })
+  const preservedCustomTags = customStoryTags.value.map((tag) => [tag.name, tag.weight] as [string, WeightLevel])
+  localData.story_tags = [...nextFormalTags, ...preservedCustomTags] as any
 }
 
 function randomizeRelationship() {
@@ -359,6 +436,37 @@ const fallbackInfo = computed(() => collectTagsFallbackInfo(localData, tagsKnowl
   display: flex;
   align-items: center;
   gap: 10px;
+}
+
+.custom-tag-input-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+
+.custom-story-tags-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.custom-story-tag-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.custom-story-tag-name {
+  max-width: 100%;
+}
+
+.custom-story-tags-empty {
+  margin-top: 12px;
+  color: var(--el-text-color-secondary);
+  font-size: 13px;
 }
 
 .weight-input {

@@ -33,6 +33,7 @@ interface UseAssistantRequestBuilderOptions {
   assistantStore: AssistantStoreLite
   resolvedContext: Ref<string>
   effectiveSchema: Ref<any>
+  currentCardContent: Ref<any>
   preferences: AssistantPreferenceRefs
 }
 
@@ -160,7 +161,7 @@ export function useAssistantRequestBuilder(options: UseAssistantRequestBuilderOp
     if (context.active_card?.card_type === '作品标签') {
       try {
         const knowledge = await loadTagsKnowledge()
-        const tagsContext = buildTagsKnowledgeAssistantContext(knowledge)
+        const tagsContext = buildTagsKnowledgeAssistantContext(knowledge, options.currentCardContent.value || {})
         if (tagsContext.trim()) {
           parts.push(tagsContext)
           parts.push('')
