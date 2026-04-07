@@ -24,6 +24,10 @@
               placeholder="请选择小说主题"
               style="width: 100%"
             />
+            <div v-if="fallbackInfo.theme" class="unmatched-block">
+              <span class="unmatched-label">未匹配主题</span>
+              <el-tag type="warning" effect="plain">{{ fallbackInfo.theme }}</el-tag>
+            </div>
           </div>
 
           <div class="category-block">
@@ -34,6 +38,10 @@
             <el-radio-group v-model="localData.audience">
               <el-radio v-for="opt in audienceOptions" :key="opt" :value="opt" border>{{ opt }}</el-radio>
             </el-radio-group>
+            <div v-if="fallbackInfo.audience" class="unmatched-block">
+              <span class="unmatched-label">未匹配目标读者</span>
+              <el-tag type="warning" effect="plain">{{ fallbackInfo.audience }}</el-tag>
+            </div>
           </div>
 
           <div class="category-block">
@@ -44,6 +52,10 @@
             <el-radio-group v-model="localData.narrative_person">
               <el-radio v-for="opt in personOptions" :key="opt" :value="opt" border>{{ opt }}</el-radio>
             </el-radio-group>
+            <div v-if="fallbackInfo.narrativePerson" class="unmatched-block">
+              <span class="unmatched-label">未匹配写作人称</span>
+              <el-tag type="warning" effect="plain">{{ fallbackInfo.narrativePerson }}</el-tag>
+            </div>
           </div>
 
           <div class="category-block">
@@ -71,6 +83,19 @@
                 </el-select>
               </div>
             </div>
+            <div v-if="fallbackInfo.storyTags.length" class="unmatched-block unmatched-block--stacked">
+              <span class="unmatched-label">未匹配类别标签</span>
+              <div class="unmatched-tags">
+                <el-tag
+                  v-for="tag in fallbackInfo.storyTags"
+                  :key="`${tag.name}-${tag.weight}`"
+                  type="warning"
+                  effect="plain"
+                >
+                  {{ tag.name }}<span v-if="tag.weight">（{{ tag.weight }}）</span>
+                </el-tag>
+              </div>
+            </div>
           </div>
 
           <div class="category-block">
@@ -78,9 +103,13 @@
               <h3>情感关系</h3>
               <el-button @click="randomizeRelationship" type="primary" plain size="small">随机灵感</el-button>
             </div>
-                          <el-radio-group v-model="localData.affection">
-                <el-radio v-for="tag in relationshipOptions" :key="tag" :value="tag" border>{{ tag }}</el-radio>
-              </el-radio-group>
+            <el-radio-group v-model="localData.affection">
+              <el-radio v-for="tag in relationshipOptions" :key="tag" :value="tag" border>{{ tag }}</el-radio>
+            </el-radio-group>
+            <div v-if="fallbackInfo.affection" class="unmatched-block">
+              <span class="unmatched-label">未匹配情感关系</span>
+              <el-tag type="warning" effect="plain">{{ fallbackInfo.affection }}</el-tag>
+            </div>
           </div>
         </el-scrollbar>
       </div>
@@ -102,10 +131,20 @@ import {
   ElCascader,
   ElScrollbar,
   ElSelect,
-  ElOption
+  ElOption,
+  ElTag
 } from 'element-plus'
 import { onMounted } from 'vue'
-import { listKnowledge } from '@renderer/api/setting'
+import {
+  collectTagsFallbackInfo,
+  createEmptyTagsKnowledge,
+  loadTagsKnowledge,
+  normalizeTagsContent,
+  resolveStoryTagName,
+  resolveThemePath,
+  stripTagAnnotation as stripAnnotation,
+  type ParsedTagsKnowledge,
+} from '@renderer/services/tagsKnowledge'
 // Define types from generated schemas
 type CardRead = components['schemas']['CardRead']
 type Tags = components['schemas']['Tags']
@@ -120,6 +159,7 @@ const props = defineProps<{
 
 const cardStore = useCardStore()
 const isSaving = ref(false)
+const tagsKnowledge = ref<ParsedTagsKnowledge | null>(null)
 
 // 本地可编辑数据
 const localData = reactive<Tags>({
@@ -136,13 +176,23 @@ const relationshipOptions = ref<string[]>([])
 const audienceOptions = ref<string[]>([])
 const personOptions = ref<string[]>([])
 
+function resetLocalData(content?: Partial<Tags>) {
+  const normalized = normalizeTagsContent((content || {}) as Tags, tagsKnowledge.value || createEmptyTagsKnowledge())
+  localData.theme = normalized.theme || ''
+  localData.audience = (normalized.audience || '通用') as any
+  localData.narrative_person = (normalized.narrative_person || '第三人称') as any
+  localData.story_tags = Array.isArray(normalized.story_tags) ? normalized.story_tags as any : []
+  localData.affection = normalized.affection || ''
+}
+
 watch(
-  () => props.card,
-  (newCard) => {
-    // 确保 content 是对象后再赋值
+  [() => props.card, tagsKnowledge],
+  ([newCard]) => {
     if (newCard && newCard.content && typeof newCard.content === 'object') {
-      Object.assign(localData, newCard.content as unknown as Partial<Tags>)
+      resetLocalData(newCard.content as unknown as Partial<Tags>)
+      return
     }
+    resetLocalData()
   },
   { deep: true, immediate: true }
 )
@@ -156,7 +206,9 @@ const handleRandomize = () => {
 const saveTags = async () => {
   isSaving.value = true
   try {
-    await cardStore.modifyCard(props.card.id, { content: localData });
+    const normalized = normalizeTagsContent(localData as Tags, tagsKnowledge.value || createEmptyTagsKnowledge())
+    await cardStore.modifyCard(props.card.id, { content: normalized });
+    resetLocalData(normalized)
     ElMessage.success('已保存标签设置')
   } catch (error) {
     // 错误消息已在 store 处理
@@ -167,7 +219,11 @@ const saveTags = async () => {
 
 // 主题联动
 const themeArray = computed(() => {
-  return localData.theme ? localData.theme.split('-') : []
+  const knowledge = tagsKnowledge.value
+  if (!knowledge) {
+    return localData.theme ? localData.theme.split('-') : []
+  }
+  return resolveThemePath(localData.theme, knowledge) || []
 })
 
 function handleThemeChange(value: any) {
@@ -178,16 +234,16 @@ function handleThemeChange(value: any) {
 
 // 类别标签逻辑
 function isStoryTagSelected(tagName: string) {
-  return localData.story_tags.some(([name]) => name === tagName)
+  return localData.story_tags.some(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
 }
 
 function getStoryTagWeight(tagName: string): WeightLevel {
-  const tag = localData.story_tags.find(([name]) => name === tagName)
+  const tag = localData.story_tags.find(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
   return (tag ? (tag[1] as WeightLevel) : DEFAULT_WEIGHT)
 }
 
 function handleStoryTagChange(checked: any, tagName: string) {
-  const index = localData.story_tags.findIndex(([name]) => name === tagName)
+  const index = localData.story_tags.findIndex(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
   if (checked as boolean) {
     if (index === -1) {
       localData.story_tags.push([tagName, DEFAULT_WEIGHT as any])
@@ -200,7 +256,7 @@ function handleStoryTagChange(checked: any, tagName: string) {
 }
 
 function updateStoryTagWeight(tagName: string, weight: WeightLevel | undefined) {
-  const tag = localData.story_tags.find(([name]) => name === tagName)
+  const tag = localData.story_tags.find(([name]) => resolveStoryTagName(name, tagsKnowledge.value || createEmptyTagsKnowledge()).matched === tagName)
   if (tag && typeof weight === 'string') {
     tag[1] = weight
   }
@@ -246,101 +302,19 @@ function randomizePerson() {
   localData.narrative_person = personOptions.value[Math.floor(Math.random() * personOptions.value.length)] as any
 }
 
-// 知识库解析：仅渲染名称；story_tags 存储完整项
-function stripAnnotation(label: string): string {
-  // 去除括号中的注解（中文/英文括号）
-  return label.replace(/\s*[（(].*[）)]\s*$/, '')
-}
-
-function parseKnowledge(text: string) {
-  // 去除围栏与空白行
-  const rawLines = (text || '').split(/\r?\n/)
-  const lines: string[] = []
-  for (const l of rawLines) {
-    const t = l.replace(/\t/g, '    ')
-    if (!t.trim().length) continue
-    if (t.trim() === '```') continue
-    lines.push(t)
-  }
-  type Section = 'none' | 'theme' | 'audience' | 'person' | 'category' | 'affection'
-  let section: Section = 'none'
-  const themes: Record<string, string[]> = {}
-  let currentTheme: string | null = null
-  const categories: string[] = []
-  const relationships: string[] = []
-  const audiences: string[] = []
-  const persons: string[] = []
-
-  for (const raw of lines) {
-    const m = raw.match(/^(\s*)-\s*(.+)$/)
-    if (!m) continue
-    const indent = m[1].length
-    const content = m[2].trim()
-
-    // 切换段落
-    if (indent <= 2) {
-      if (content.startsWith('主题标签')) { section = 'theme'; currentTheme = null; continue }
-      if (content.startsWith('目标群体')) { section = 'audience'; continue }
-      if (content.startsWith('写作人称')) { section = 'person'; continue }
-      if (content.startsWith('类别标签')) { section = 'category'; continue }
-      if (content.startsWith('情感关系')) { section = 'affection'; continue }
-    }
-
-    if (section === 'theme') {
-      const ROOT_INDENT_MAX = 6
-      if (indent <= ROOT_INDENT_MAX || !currentTheme) {
-        const name = stripAnnotation(content)
-        if (!themes[name]) themes[name] = []
-        currentTheme = name
-      } else {
-        const sub = stripAnnotation(content)
-        if (!currentTheme) {
-          const fallback = stripAnnotation(content)
-          themes[fallback] = []
-          currentTheme = fallback
-        } else {
-          themes[currentTheme].push(sub)
-        }
-      }
-      continue
-    }
-
-    if (section === 'audience') {
-      const name = stripAnnotation(content)
-      if (name) audiences.push(name)
-      continue
-    }
-    if (section === 'person') {
-      const name = stripAnnotation(content)
-      if (name) persons.push(name)
-      continue
-    }
-    if (section === 'category') {
-      // 类别：保留完整字符串（含注解）
-      categories.push(content)
-      continue
-    }
-    if (section === 'affection') {
-      const name = stripAnnotation(content)
-      if (name) relationships.push(name)
-      continue
-    }
-  }
-
-  themeOptions.value = Object.keys(themes).map(k => ({ value: k, label: k, children: (themes[k] || []).map(s => ({ value: s, label: s })) }))
-  categoryOptions.value = categories
-  relationshipOptions.value = relationships
-  audienceOptions.value = audiences.length ? audiences : ['通用','男生','女生']
-  personOptions.value = persons.length ? persons : ['第一人称','第三人称']
-}
-
 onMounted(async () => {
   try {
-    const list = await listKnowledge()
-    const kb = (list || []).find(k => k && k.name === '作品标签')
-    if (kb && kb.content) parseKnowledge(kb.content)
+    const knowledge = await loadTagsKnowledge()
+    tagsKnowledge.value = knowledge
+    themeOptions.value = knowledge.themeOptions
+    categoryOptions.value = knowledge.categoryOptions
+    relationshipOptions.value = knowledge.affectionOptions
+    audienceOptions.value = knowledge.audienceOptions
+    personOptions.value = knowledge.personOptions
   } catch {}
 })
+
+const fallbackInfo = computed(() => collectTagsFallbackInfo(localData, tagsKnowledge.value || createEmptyTagsKnowledge()))
 // ----------------- 合并逻辑结束 -----------------
 </script>
 
@@ -389,6 +363,31 @@ onMounted(async () => {
 
 .weight-input {
   width: 70px;
+}
+
+.unmatched-block {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.unmatched-block--stacked {
+  align-items: flex-start;
+  flex-direction: column;
+}
+
+.unmatched-label {
+  color: var(--el-color-warning-dark-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.unmatched-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .el-radio-group {

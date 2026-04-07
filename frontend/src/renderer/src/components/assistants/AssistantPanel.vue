@@ -414,7 +414,7 @@ async function startStreaming(targetIdx: number) {
     }
   }
 
-  const chatRequest = buildAssistantChatRequest()
+  const chatRequest = await buildAssistantChatRequest()
   const promptName = (props.promptName && props.promptName.trim()) ? props.promptName : '灵感对话'
 
   streamCtl = generateContinuationStreaming({
