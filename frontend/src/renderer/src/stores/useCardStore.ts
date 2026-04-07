@@ -1,6 +1,7 @@
 import { defineStore, storeToRefs } from 'pinia'
 import { ref, computed, watch } from 'vue'
 import {
+  getCard,
   getCardTypes,
   getCardsForProject,
   createCard,
@@ -88,6 +89,16 @@ export const useCardStore = defineStore('card', () => {
     return parseInt(m[1], 10)
   }
 
+  function replaceCardInStore(updatedCard: CardRead): boolean {
+    const index = cards.value.findIndex((c) => c.id === updatedCard.id)
+    if (index === -1) return false
+
+    const nextCards = [...cards.value]
+    nextCards[index] = { ...updatedCard }
+    cards.value = nextCards
+    return true
+  }
+
   // --- Actions ---
 
   async function fetchInitialData() {
@@ -112,6 +123,24 @@ export const useCardStore = defineStore('card', () => {
       console.error(error)
     } finally {
       isLoading.value = false
+    }
+  }
+
+  async function refreshCard(cardId: number) {
+    if (!cardId) return null
+
+    try {
+      const refreshedCard = await getCard(cardId)
+      const replaced = replaceCardInStore(refreshedCard)
+
+      if (!replaced && currentProject.value?.id) {
+        await fetchCards(currentProject.value.id)
+      }
+
+      return refreshedCard
+    } catch (error) {
+      console.error('Failed to refresh card:', error)
+      throw error
     }
   }
 
@@ -282,6 +311,7 @@ export const useCardStore = defineStore('card', () => {
     // Actions
     fetchInitialData,
     fetchCards,
+    refreshCard,
     addCard,
     modifyCard,
     removeCard,
